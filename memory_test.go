@@ -77,6 +77,8 @@ func TestMemoryAllocationCeilings(t *testing.T) {
 	status := newTransportClient(t, testutil.StaticTransport(http.StatusOK,
 		string(testutil.Fixture(t, "synthetic/status_complete.json"))))
 	results := newTransportClient(t, testutil.StaticTransport(http.StatusOK, bzPage(100, 16)))
+	account := newTransportClient(t, testutil.StaticTransport(http.StatusOK,
+		string(testutil.Fixture(t, "synthetic/account_info.json"))))
 	ctx := t.Context()
 
 	checkReq := neverbounce.CheckEmailRequest{Email: testEmail, AddressInfo: true, CreditsInfo: true}
@@ -92,6 +94,10 @@ func TestMemoryAllocationCeilings(t *testing.T) {
 	page, err := results.JobResults(ctx, resultsReq)
 	require.NoError(t, err)
 	require.Len(t, page.Results, 100)
+	accountReq := neverbounce.AccountInfoRequest{}
+	info, err := account.AccountInfo(ctx, accountReq)
+	require.NoError(t, err)
+	require.NotNil(t, info.JobCounts.Completed)
 
 	testutil.CheckCeilings(t, []testutil.Ceiling{
 		// Measured: 67.
@@ -100,6 +106,8 @@ func TestMemoryAllocationCeilings(t *testing.T) {
 		{Name: "JobStatus decode", Max: 84, Run: func() { _, _ = status.JobStatus(ctx, statusReq) }},
 		// Measured: 1653, about 16 a row.
 		{Name: "JobResults 100 rows", Max: 2100, Run: func() { _, _ = results.JobResults(ctx, resultsReq) }},
+		// Measured: 55.
+		{Name: "AccountInfo end to end", Max: 69, Run: func() { _, _ = account.AccountInfo(ctx, accountReq) }},
 	})
 }
 

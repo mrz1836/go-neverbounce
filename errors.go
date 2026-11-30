@@ -228,6 +228,9 @@ const (
 
 	// OpDownloadJob is jobs/download (DownloadJob).
 	OpDownloadJob Operation = "jobs/download"
+
+	// OpAccountInfo is account/info (AccountInfo).
+	OpAccountInfo Operation = "account/info"
 )
 
 // APIStatus is the "status" member of a provider response envelope. A
@@ -337,8 +340,8 @@ type CallError struct {
 	// key, and "" otherwise.
 	APIStatus APIStatus
 
-	// JobID is the job concerned when it is known: 0 for single/check, and
-	// for a jobs/create whose answer could not be read.
+	// JobID is the job concerned when it is known: 0 for single/check and
+	// account/info, and for a jobs/create whose answer could not be read.
 	JobID JobID
 
 	// Page is the jobs/results page requested; for budget_exhausted from

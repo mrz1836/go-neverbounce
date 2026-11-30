@@ -66,7 +66,11 @@ func (f *failingAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func TestRunPrintsTheDemo(t *testing.T) {
 	var out bytes.Buffer
 	require.NoError(t, run(t.Context(), &out, &fakeNeverBounce{}))
-	assert.Equal(t, `Single check (1 credit on the real API)
+	assert.Equal(t, `Account info (free): the key works, and what it has left
+  credits remaining: 5000 paid, 0 free
+  jobs: 12 completed, 0 under review, 0 queued, 0 processing
+
+Single check (1 credit on the real API)
   avery.example@example.com: valid
   flags: has_dns, has_dns_mx, smtp_connectable
   host: example.com, normalized: avery.example@example.com
@@ -101,7 +105,7 @@ func TestRunDescribesACanceledCall(t *testing.T) {
 	var out bytes.Buffer
 	err := run(ctx, &out, &fakeNeverBounce{})
 	require.ErrorIs(t, err, context.Canceled)
-	assert.Equal(t, "Single check (1 credit on the real API)\n"+
+	assert.Equal(t, "Account info (free): the key works, and what it has left\n"+
 		"stopped by the caller; the call may already have been processed and billed\n", out.String())
 }
 
@@ -180,6 +184,12 @@ func TestStepsReturnTheirCallError(t *testing.T) {
 		step func(context.Context, *neverbounce.Client) error
 		want error
 	}{
+		{
+			name: "account",
+			body: `{"status":"auth_failure"}`,
+			step: func(ctx context.Context, c *neverbounce.Client) error { return checkAccount(ctx, io.Discard, c) },
+			want: neverbounce.ErrUnauthorized,
+		},
 		{
 			name: "check",
 			body: `{"status":"auth_failure"}`,
@@ -290,7 +300,7 @@ func TestFakeNeverBounceRefusesWhatItDoesNotPlay(t *testing.T) {
 		status int
 	}{
 		{"not JSON", "/v4.2/single/check", "email=x", http.StatusBadRequest},
-		{"unknown path", "/v4.2/account/info", "{}", http.StatusNotFound},
+		{"unknown path", "/v4.2/jobs/search", "{}", http.StatusNotFound},
 		{"parse", "/v4.2/jobs/parse", `{"job_id":4242}`, http.StatusNotFound},
 		{"page past the end", "/v4.2/jobs/results", `{"job_id":4242,"page":3}`, http.StatusNotFound},
 	}

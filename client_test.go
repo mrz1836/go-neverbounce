@@ -646,7 +646,8 @@ func TestClientStringNilAndZero(t *testing.T) {
 }
 
 // cfMethod is an operation case together with a call of the same method with
-// a request it refuses.
+// a request it refuses, or nil for a method whose request has nothing to
+// refuse.
 type cfMethod struct {
 	opCase
 
@@ -661,8 +662,18 @@ func (m cfMethod) with(valid bool) func(ctx context.Context, c *neverbounce.Clie
 	return m.invalid
 }
 
+// validity returns the request validities m can be called with: valid, and
+// invalid when m has a request it refuses.
+func (m cfMethod) validity() []bool {
+	if m.invalid == nil {
+		return []bool{true}
+	}
+	return []bool{true, false}
+}
+
 // cfMethods returns every method's case, with a call it refuses: the zero
-// request for CheckEmail and CreateJob, and job 0 for every other method.
+// request for CheckEmail and CreateJob, job 0 for every method that takes a
+// job, and none for AccountInfo, whose request has no fields.
 func cfMethods() []cfMethod {
 	zeroRequest := map[neverbounce.Operation]func(context.Context, *neverbounce.Client) error{
 		neverbounce.OpCheckEmail: func(ctx context.Context, c *neverbounce.Client) error {
@@ -677,7 +688,10 @@ func cfMethods() []cfMethod {
 	jobZero := opCasesFor(0)
 	methods := make([]cfMethod, 0, len(jobZero))
 	for i, o := range opCases() {
-		invalid := jobZero[i].call
+		var invalid func(context.Context, *neverbounce.Client) error
+		if o.takesJob() {
+			invalid = jobZero[i].call
+		}
 		if call, ok := zeroRequest[o.op]; ok {
 			invalid = call
 		}
@@ -701,7 +715,7 @@ func TestClientMethodsNotInitialized(t *testing.T) {
 	}
 	for _, m := range cfMethods() {
 		for _, cl := range clients {
-			for _, valid := range []bool{true, false} {
+			for _, valid := range m.validity() {
 				for _, ctx := range []context.Context{t.Context(), nilCtx} {
 					name := m.name + "/" + cl.name + "/valid=" + strconv.FormatBool(valid) + "/nil ctx=" + strconv.FormatBool(ctx == nil)
 					t.Run(name, func(t *testing.T) {
@@ -721,7 +735,7 @@ func TestClientMethodsNotInitialized(t *testing.T) {
 func TestClientMethodsNilContext(t *testing.T) {
 	var nilCtx context.Context
 	for _, m := range cfMethods() {
-		for _, valid := range []bool{true, false} {
+		for _, valid := range m.validity() {
 			t.Run(m.name+"/valid="+strconv.FormatBool(valid), func(t *testing.T) {
 				ct := &testutil.CountingTransport{Next: cfNeverCalled(t)}
 				c := newTransportClient(t, ct)
@@ -807,6 +821,9 @@ func TestClientMethodsRefuseInvalidJobIDs(t *testing.T) {
 // validation error, and nothing is sent.
 func TestClientMethodsValidateBeforeContext(t *testing.T) {
 	for _, m := range cfMethods() {
+		if m.invalid == nil {
+			continue
+		}
 		for _, dc := range cfDoneContexts(t) {
 			t.Run(m.name+"/"+dc.name, func(t *testing.T) {
 				ct := &testutil.CountingTransport{Next: cfNeverCalled(t)}

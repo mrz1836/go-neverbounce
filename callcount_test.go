@@ -45,11 +45,12 @@ func jbPaidOps() []opCase {
 }
 
 // jbFreeOps returns the read-only operations that make one call each:
-// JobStatus, JobResults and DownloadJob.
+// JobStatus, JobResults, DownloadJob and AccountInfo.
 func jbFreeOps() []opCase {
-	return slices.DeleteFunc(operations(), func(o opCase) bool {
-		return o.op != neverbounce.OpJobStatus && o.op != neverbounce.OpJobResults && o.op != neverbounce.OpDownloadJob
-	})
+	free := []neverbounce.Operation{
+		neverbounce.OpJobStatus, neverbounce.OpJobResults, neverbounce.OpDownloadJob, neverbounce.OpAccountInfo,
+	}
+	return slices.DeleteFunc(operations(), func(o opCase) bool { return !slices.Contains(free, o.op) })
 }
 
 // jbFollowUps are answers a script holds after the failing step, so that any

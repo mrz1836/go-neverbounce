@@ -1,10 +1,10 @@
 # Adding an operation
 
-go-neverbounce implements NeverBounce API v4.2 single verification (`single/check`) and the bulk-jobs
+go-neverbounce implements NeverBounce API v4.2 single verification (`single/check`), the bulk-jobs
 workflow (`jobs/create`, `jobs/parse`, `jobs/start`, `jobs/status`, `jobs/results`,
-`jobs/download`). This note describes how a future operation, such as `account/info` or
-`jobs/search`, would be added without breaking existing callers. Each one needs the owner's approval
-first: it is a new surface with its own data, costs and contract evidence. `jobs/delete` is
+`jobs/download`) and account info (`account/info`). This note describes how a future operation, such
+as `jobs/search`, would be added without breaking existing callers. Each one needs the owner's
+approval first: it is a new surface with its own data, costs and contract evidence. `jobs/delete` is
 permanent and must never be used for automatic cleanup.
 
 ## The pattern
@@ -13,12 +13,13 @@ An operation is **one method on `*Client`** with **its own request and result ty
 the method. There is no registry, generic executor, service object or subpackage.
 
 ```go
-// AccountInfo would read the account's credits and job counts: POST /v4.2/account/info.
+// AccountInfo reads the account's credits and job counts: POST /v4.2/account/info.
 func (c *Client) AccountInfo(ctx context.Context, req AccountInfoRequest) (*AccountInfoResult, error)
 ```
 
 Even an operation without parameters takes a request struct, so fields can be added later without
-breaking callers. The method follows the same steps as `JobStatus` in `job_status.go`:
+breaking callers: `AccountInfoRequest` in `account_info.go` has none yet. The method follows the
+same steps as `JobStatus` in `job_status.go`:
 
 1. `c.prepare(ctx)`: `ErrInvalidConfig` (`Client`, `not_initialized`) for a nil or zero Client, and
    `ErrInvalidRequest` (`ctx`, `nil`) for a nil context.

@@ -153,6 +153,10 @@ func TestTraceNeverSeesSecrets(t *testing.T) {
 			_, err := c.CreateJob(ctx, pvCreateRequest())
 			return err
 		}},
+		{"AccountInfo", accountOK, func(ctx context.Context, c *neverbounce.Client) error {
+			_, err := c.AccountInfo(ctx, neverbounce.AccountInfoRequest{})
+			return err
+		}},
 	}
 	for _, proto := range testutil.Protocols() {
 		for _, op := range ops {

@@ -31,6 +31,9 @@ const (
 		`"paid_credits_remaining":4999,"free_credits_remaining":0},"execution_time":412}`
 	exCheckValid = `{"status":"success","result":"valid","flags":["has_dns","has_dns_mx"],` +
 		`"credits_info":{"paid_credits_used":1,"free_credits_used":0},"execution_time":7}`
+	exAccountInfo = `{"status":"success","credits_info":{"paid_credits_used":1250,"free_credits_used":40,` +
+		`"paid_credits_remaining":8750,"free_credits_remaining":960},` +
+		`"job_counts":{"completed":12,"under_review":1,"queued":2,"processing":3},"execution_time":47}`
 	exCreated      = `{"status":"success","job_id":4242,"execution_time":31}`
 	exStarted      = `{"status":"success","queue_id":"NB-EXAMPLE-QUEUE","execution_time":12}`
 	exStatusParsed = `{"status":"success","id":4242,"job_status":"waiting","filename":"signups-2026-10-15-a7f3",` +
@@ -115,6 +118,47 @@ func ExampleNewClient() {
 	// Output:
 	// neverbounce.Client{timeout: 45s, maxResponseBytes: 8388608, downloadTimeout: 30m0s, maxDownloadBytes: 1073741824, testBaseURL: false, providerDiagnostics: false}
 	// neverbounce: invalid configuration: Timeout: out_of_range
+}
+
+// ExampleClient_AccountInfo reads the account's credits and job counts. The
+// call is free and read-only, so it also checks that the key works before
+// anything paid is called.
+func ExampleClient_AccountInfo() {
+	srv := exServer(map[neverbounce.Operation][]string{neverbounce.OpAccountInfo: {exAccountInfo}})
+	defer srv.Close()
+
+	// A real application passes its own key and leaves out the two test options.
+	client, err := neverbounce.NewClient("secret_example0000",
+		neverbounce.WithTestBaseURL(srv.URL),
+		neverbounce.WithHTTPClient(srv.Client()),
+	)
+	if err != nil {
+		fmt.Println("config:", err)
+		return
+	}
+
+	info, err := client.AccountInfo(context.Background(), neverbounce.AccountInfoRequest{})
+	switch {
+	case errors.Is(err, neverbounce.ErrUnauthorized):
+		fmt.Println("the key was refused") // nothing was billed
+		return
+	case err != nil:
+		fmt.Println("account:", err) // free and read-only: nothing was billed
+		return
+	}
+	if n := info.CreditsInfo.PaidCreditsRemaining; n != nil {
+		fmt.Println("paid credits remaining:", *n) // nil means not reported, never 0
+	}
+	if n := info.CreditsInfo.FreeCreditsRemaining; n != nil {
+		fmt.Println("free credits remaining:", *n)
+	}
+	if jc := info.JobCounts; jc.Queued != nil && jc.Processing != nil {
+		fmt.Println("jobs queued or processing:", *jc.Queued+*jc.Processing)
+	}
+	// Output:
+	// paid credits remaining: 8750
+	// free credits remaining: 960
+	// jobs queued or processing: 5
 }
 
 // ExampleClient_CheckEmail verifies one address. Every check is billed one

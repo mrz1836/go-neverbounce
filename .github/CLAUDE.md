@@ -32,9 +32,9 @@ Happy hacking!
 ## About This Project
 
 `go-neverbounce` is a small Go SDK for the **NeverBounce API v4.2**: single-email verification
-(`single/check`) and the native bulk-jobs workflow (`jobs/create`, `jobs/parse`, `jobs/start`,
-`jobs/status`, `jobs/results`, `jobs/download`), plus two bounded helpers (`WaitForJob`, which only
-polls `jobs/status`, and the `JobResultPages` iterator). It is a library, not an application: there
+(`single/check`), the native bulk-jobs workflow (`jobs/create`, `jobs/parse`, `jobs/start`,
+`jobs/status`, `jobs/results`, `jobs/download`) and the free `account/info`, plus two bounded helpers
+(`WaitForJob`, which only polls `jobs/status`, and the `JobResultPages` iterator). It is a library, not an application: there
 is no binary, no CLI, and no runtime configuration file.
 
 - Module: `github.com/mrz1836/go-neverbounce` (package `neverbounce`, one flat package, one method

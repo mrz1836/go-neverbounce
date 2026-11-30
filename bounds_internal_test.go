@@ -185,6 +185,15 @@ func TestBoundsDecodingNeverRetainsTheBody(t *testing.T) {
 			},
 		},
 		{
+			name: "account info", body: func(tb testing.TB) []byte { return padded(tb, "account_info.json") },
+			decode: func(tb testing.TB, body []byte) any {
+				obj := sjStrictObject(tb, body, accountInfoNames())
+				info, derr := decodeAccountInfo(&obj)
+				require.Nil(tb, derr)
+				return info
+			},
+		},
+		{
 			name: "queue ID", body: func(testing.TB) []byte { return []byte(`{"status":"success","queue_id":"Q-1"` + pad) },
 			decode: func(tb testing.TB, body []byte) any {
 				obj := sjStrictObject(tb, body, envelopeNames("queue_id"))

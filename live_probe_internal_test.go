@@ -5,8 +5,8 @@ package neverbounce
 // The live contract probe makes real calls to https://api.neverbounce.com,
 // the provider's production API (there is no sandbox), to observe what the
 // v4.2 documentation leaves open: error envelopes and status codes, the
-// download error format and Content-Type, the shapes of check, create and
-// status answers, and timestamp nulls. It never runs unless the repository
+// download error format and Content-Type, the shapes of check, create,
+// status and account info answers, and timestamp nulls. It never runs unless the repository
 // owner has approved the run: the tier, the operations, the call count, the
 // address used, the credit budget and the job it leaves behind. CI and
 // automation never run it, and the live build tag keeps it out of every
@@ -14,10 +14,12 @@ package neverbounce
 //
 // What each call costs:
 //
-// TestLiveProbeTier0 is free and read-only: 4 calls, nothing billed, nothing
+// TestLiveProbeTier0 is free and read-only: 5 calls, nothing billed, nothing
 // created.
 //   - jobs/status with a deliberately invalid synthetic key, so the provider
 //     refuses it (auth_failure expected).
+//   - account/info with the real key: the shape of the credit counters and
+//     job counts, never their values.
 //   - jobs/status, jobs/results and jobs/download with the real key for a job
 //     ID that does not exist in the account.
 //
@@ -144,6 +146,13 @@ func TestLiveProbeTier0(t *testing.T) {
 	require.ErrorIs(t, err, ErrUnauthorized, "an invalid key must be refused; no further calls are made")
 
 	lc := bzNewLiveClient(t, s.key)
+	_, err = lc.client.AccountInfo(ctx, AccountInfoRequest{})
+	lc.report(t, "account/info", err)
+	if bzLiveStop(t, err) {
+		return
+	}
+	require.NoError(t, err, "account/info: the key must be accepted; no further calls are made")
+
 	_, err = lc.client.JobStatus(ctx, JobStatusRequest{JobID: missing})
 	lc.report(t, "jobs/status, missing job", err)
 	bzLiveExpectFailure(t, "jobs/status", err)

@@ -45,7 +45,7 @@ type cfWireOp struct {
 	accept string
 }
 
-// cfWireOps returns the seven operations as they travel.
+// cfWireOps returns the eight operations as they travel.
 func cfWireOps() []cfWireOp {
 	job := `,"job_id":` + opJobID.String()
 	wire := map[string]struct{ body, accept string }{
@@ -60,6 +60,7 @@ func cfWireOps() []cfWireOp {
 		"JobStatus":   {job + `}`, mediaJSON},
 		"JobResults":  {job + `,"page":2,"items_per_page":10}`, mediaJSON},
 		"DownloadJob": {job + `,"line_feed_type":"LINEFEED_0D0A"}`, "*/*"},
+		"AccountInfo": {`}`, mediaJSON},
 	}
 	ops := operations()
 	out := make([]cfWireOp, len(ops))
