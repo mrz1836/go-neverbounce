@@ -1,0 +1,16 @@
+{
+    "status": "success",
+    "credits_info": {
+        "paid_credits_used": 1250,
+        "free_credits_used": 40,
+        "paid_credits_remaining": 8750,
+        "free_credits_remaining": 960
+    },
+    "job_counts": {
+        "completed": 12,
+        "under_review": 1,
+        "queued": 2,
+        "processing": 3
+    },
+    "execution_time": 47
+}

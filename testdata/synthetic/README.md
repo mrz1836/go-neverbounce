@@ -15,6 +15,7 @@ Files are grouped by operation prefix:
 | `create_` | `jobs/create` |
 | `status_` | `jobs/status` |
 | `results_` | `jobs/results` |
+| `account_` | `account/info` |
 | `envelope_` | failure envelopes shared by every operation |
 
 CSV download bodies are never stored here: `.gitattributes` and `.editorconfig` would rewrite their

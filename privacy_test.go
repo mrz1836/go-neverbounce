@@ -605,6 +605,26 @@ func pvJobStatusFlows() []pvFlow {
 	}
 }
 
+// pvAccountInfoFlows are account/info answers that fail to decode while
+// echoing data.
+func pvAccountInfoFlows() []pvFlow {
+	msg := testutil.JSONQuote(pvDiagMessage)
+	ok := func(members string) pvCallFunc {
+		return pvStatic(http.StatusOK, `{"status":"success",`+members+`}`)
+	}
+	return []pvFlow{
+		{name: "credits_info echoes data", kind: neverbounce.FailureMalformedResponse, call: ok(`"credits_info":` + msg)},
+		{name: "credits count echoes data", kind: neverbounce.FailureMalformedResponse, call: ok(
+			`"credits_info":{"free_credits_remaining":` + msg + `}`)},
+		{name: "job_counts echoes data", kind: neverbounce.FailureMalformedResponse, call: ok(
+			`"credits_info":{},"job_counts":[` + msg + `]`)},
+		{name: "job count echoes data", kind: neverbounce.FailureMalformedResponse, call: ok(
+			`"job_counts":{"completed":` + msg + `}`)},
+		{name: "job count negative", kind: neverbounce.FailureMalformedResponse, call: ok(
+			`"job_counts":{"queued":-1},"message":` + msg)},
+	}
+}
+
 // pvWaitFlows are WaitForJob outcomes that stop it short.
 func pvWaitFlows() []pvFlow {
 	status := func(state string) string {
@@ -779,6 +799,7 @@ func pvCases() []pvCase {
 	add([]string{"JobResults", "JobResultPages"}, pvResultsFlows())
 	add([]string{"JobResultPages"}, pvPagesFlows())
 	add([]string{"DownloadJob"}, pvDownloadFlows())
+	add([]string{"AccountInfo"}, pvAccountInfoFlows())
 	return append(out, pvWriterCases()...)
 }
 
@@ -1252,11 +1273,13 @@ func TestPrivacyClientAfterCalls(t *testing.T) {
 	assertCallError(t, err, rejected(neverbounce.OpCheckEmail), secrets...)
 	_, err = c.CreateJob(t.Context(), pvCreateRequest())
 	assertCallError(t, err, rejected(neverbounce.OpCreateJob), secrets...)
+	_, err = c.AccountInfo(t.Context(), neverbounce.AccountInfoRequest{})
+	assertCallError(t, err, rejected(neverbounce.OpAccountInfo), secrets...)
 	testutil.AssertShapesNeverPrint(t, c, secrets...)
 	testutil.AssertRedacted(t, strings.Join(testutil.ReflectStrings(c), "\n"), secrets, "reflection walk")
 
 	reqs := srv.Requests()
-	require.Len(t, reqs, 2)
+	require.Len(t, reqs, 3)
 	for _, r := range reqs {
 		assert.True(t, bytes.HasPrefix(r.Body, []byte(keyMember)), "the key travels in the body")
 		testutil.AssertRedacted(t, r.URL, secrets, "never in the URL")

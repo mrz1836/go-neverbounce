@@ -51,6 +51,9 @@ func sjSeeds(f *testing.F) [][]byte {
 		`{"status":"success","total_results":1,"total_pages":1,"results":[{"data":{"a":"<>&` + "\xe2\x80\xa8" +
 			`"},"verification":{"result":"valid"}}]}`,
 		testutil.Esc(`{"status":"success","total_results":1,"total_pages":1,"results":[{"data":["~ud800"],"verification":{"result":"valid"}}]}`),
+		`{"status":"success","credits_info":{"paid_credits_remaining":5},"job_counts":{"completed":0,"queued":null}}`,
+		`{"status":"success","credits_info":[],"job_counts":{"processing":-1}}`,
+		`{"status":"success","credits_info":{"free_credits_used":1.5},"job_counts":"3","execution_time":"7"}`,
 	} {
 		seeds = append(seeds, []byte(s))
 	}
@@ -79,7 +82,7 @@ func sjNewPatterns() sjPatterns {
 		apiStatus: regexp.MustCompile(`^[a-z_]{1,64}$`),
 		token:     regexp.MustCompile(`^[a-z0-9_]{1,64}$`),
 		field:     regexp.MustCompile(`^[a-z_]+(\[\d+\])?(\.[a-z_]+(\[\d+\])?)*$`),
-		text: regexp.MustCompile(`^neverbounce: (single/check|jobs/[a-z]+): [a-z_]+` +
+		text: regexp.MustCompile(`^neverbounce: (single/check|jobs/[a-z]+|account/info): [a-z_]+` +
 			`( \(HTTP \d+(, [a-z_]{1,64})?\))?(: [a-z_]+(\[\d+\])?(\.[a-z_]+(\[\d+\])?)*)?$`),
 	}
 }
@@ -167,7 +170,7 @@ func FuzzEnvelope(f *testing.F) {
 	p := sjNewPatterns()
 	plain := sjClient(f, http.StatusOK, nil)
 	diag := sjClient(f, http.StatusOK, nil, WithProviderDiagnostics())
-	ops := []Operation{OpCheckEmail, OpCreateJob, OpParseJob, OpStartJob, OpJobStatus, OpJobResults}
+	ops := []Operation{OpCheckEmail, OpCreateJob, OpParseJob, OpStartJob, OpJobStatus, OpJobResults, OpAccountInfo}
 
 	f.Fuzz(func(t *testing.T, body []byte, alt uint16) {
 		if len(body) > sjFuzzMax {
@@ -308,6 +311,40 @@ func FuzzDecodeJobStatus(f *testing.F) {
 		}
 		assert.True(t, st.ExecutionTime == nil || *st.ExecutionTime >= 0)
 		sjRoundTrip(t, st)
+	})
+}
+
+func FuzzDecodeAccountInfo(f *testing.F) {
+	for _, seed := range sjSeeds(f) {
+		f.Add(seed)
+	}
+	p := sjNewPatterns()
+	c := sjClient(f, http.StatusOK, nil)
+
+	f.Fuzz(func(t *testing.T, body []byte) {
+		if len(body) > sjFuzzMax {
+			return
+		}
+		sjRespond(c, http.StatusOK, body)
+		info, err := c.AccountInfo(t.Context(), AccountInfoRequest{})
+		if err != nil {
+			assert.Nil(t, info)
+			ce := asCallError(t, err)
+			sjCheckReceived(t, p, ce, http.StatusOK, false)
+			assert.Equal(t, OpAccountInfo, ce.Op)
+			assert.Zero(t, ce.JobID)
+			return
+		}
+		require.NotNil(t, info)
+		ci, jc := info.CreditsInfo, info.JobCounts
+		for _, n := range []*int64{
+			ci.PaidCreditsUsed, ci.FreeCreditsUsed, ci.PaidCreditsRemaining, ci.FreeCreditsRemaining,
+			jc.Completed, jc.UnderReview, jc.Queued, jc.Processing,
+		} {
+			assert.True(t, n == nil || *n >= 0, "counts are never negative")
+		}
+		assert.True(t, info.ExecutionTime == nil || *info.ExecutionTime >= 0)
+		sjRoundTrip(t, info)
 	})
 }
 

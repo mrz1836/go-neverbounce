@@ -98,8 +98,9 @@
 
 go-neverbounce calls [NeverBounce](https://neverbounce.com)'s API v4.2 to verify email addresses: one
 address at a time with `single/check`, or whole lists through NeverBounce's bulk jobs (create, parse,
-start, status, results and download). Use it when a Go service needs to know whether an address is
-deliverable and has to stay in control of every billable call.
+start, status, results and download). It also reads the account's credits and job counts with the free
+`account/info`. Use it when a Go service needs to know whether an address is deliverable and has to stay
+in control of every billable call.
 
 - **One attempt per call.** No retries, redirects, replays, hedging or hidden pagination: the SDK never
   repeats a request on its own, and Go's HTTP clients cannot resend one either.
@@ -115,7 +116,7 @@ deliverable and has to stay in control of every billable call.
   URLs, bodies or NeverBounce's messages.
 - **Zero runtime dependencies:** the standard library only.
 
-Version 1 covers single verification and the bulk-jobs workflow of API v4.2; see
+Version 1 covers single verification, the bulk-jobs workflow and account info of API v4.2; see
 [what is not covered](#what-is-not-covered).
 
 <br/>
@@ -140,7 +141,8 @@ configuration file for it: your code passes the key to `neverbounce.NewClient`, 
 secrets. The key travels only in the JSON body of each request, never in a URL or a header.
 
 NeverBounce documents no sandbox and no free test addresses: **every `CheckEmail` call is billed**, and
-so is every full job start. Try the SDK offline first with `go run ./examples`.
+so is every full job start. `AccountInfo` is free: it checks a key without spending a credit. Try the SDK
+offline first with `go run ./examples`.
 
 <br/>
 
@@ -187,7 +189,8 @@ valid [has_dns has_dns_mx smtp_connectable]
 
 ### Next steps
 
-- [Set up a client once](#set-up-once) and [check one email](#check-one-email).
+- [Set up a client once](#set-up-once), [check the account](#check-the-account) for free, and
+  [check one email](#check-one-email).
 - [Verify a list](#verify-a-list) without paying for anything you did not inspect first.
 - [Read results](#read-results) a page at a time, or [download the CSV](#download-the-csv).
 - Handle [errors](#errors) without resending billed calls.
@@ -232,6 +235,44 @@ errors name the argument or option, never the rejected value.
 > **Holding many keys?** Without `WithHTTPClient`, each `Client` owns a connection pool that cannot be
 > closed (idle connections close on their own after 90 seconds). Pass the same `*http.Client` to every
 > `Client` so that they share one pool.
+
+<br/>
+
+### Check the account
+
+`AccountInfo` reads the account's credit counters and job counts. It is **free and read-only**, so it
+also checks that a key works before anything paid is called: a refused key fails with `ErrUnauthorized`.
+
+```go
+info, err := client.AccountInfo(context.Background(), neverbounce.AccountInfoRequest{})
+switch {
+case errors.Is(err, neverbounce.ErrUnauthorized):
+	fmt.Println("the key was refused") // nothing was billed
+	return
+case err != nil:
+	fmt.Println("account:", err) // free and read-only: nothing was billed
+	return
+}
+if n := info.CreditsInfo.PaidCreditsRemaining; n != nil {
+	fmt.Println("paid credits remaining:", *n) // nil means not reported, never 0
+}
+if n := info.CreditsInfo.FreeCreditsRemaining; n != nil {
+	fmt.Println("free credits remaining:", *n)
+}
+if jc := info.JobCounts; jc.Queued != nil && jc.Processing != nil {
+	fmt.Println("jobs queued or processing:", *jc.Queued+*jc.Processing)
+}
+```
+
+| Result field | NeverBounce member | Holds |
+|---|---|---|
+| `CreditsInfo` | `credits_info` | `PaidCreditsUsed`, `FreeCreditsUsed`, `PaidCreditsRemaining`, `FreeCreditsRemaining` |
+| `JobCounts` | `job_counts` | `Completed`, `UnderReview`, `Queued`, `Processing`: the account's jobs in each stage |
+| `ExecutionTime` | `execution_time` | NeverBounce's metadata, in undocumented units |
+
+Every counter is an `*int64`: `nil` means NeverBounce did not report it, a pointer to 0 means zero. The
+counters are NeverBounce's at the time of the answer; the SDK never caches or interprets them. The
+request has no fields today, so the call sends only the key.
 
 <br/>
 
@@ -830,6 +871,7 @@ The SDK documents these and enforces none:
 | `data.id` goes in as a number and comes back as a string; a header row comes back as a record. | `Data` stays raw JSON; nothing is dropped, deduplicated or correlated by position. |
 | A guide shows an older, flat status shape. | Only the nested v4.2 shape is read. |
 | `retry_token` appears only in a guide example. | Kept as opaque text, never sent back. |
+| Other pages and older SDKs show account info with a billing type, a flat credit count or monthly usage; the v4.2 reference documents only `credits_info` and `job_counts`. | Only the documented counters are read; anything else is ignored. |
 | One page shows a header row in downloads, another does not. | Bytes are streamed unchanged; no claim either way. |
 | Units of `execution_time`; time zone of timestamps; their value before a job starts. | Kept as sent: a raw integer, and text never parsed. |
 | The single-check `timeout` default and range. | Not sent unless set; the SDK allows 1 to 300 seconds. |
@@ -843,8 +885,8 @@ The SDK documents these and enforces none:
 
 ### What is not covered
 
-`account/info`, `jobs/search`, `jobs/delete` (permanent, so never used for cleanup), `poe/confirm`, and
-receiving job callbacks. Older API versions (v4.0, v4.1) are never used. Each missing operation would be
+`jobs/search`, `jobs/delete` (permanent, so never used for cleanup), `poe/confirm`, and receiving job
+callbacks. Older API versions (v4.0, v4.1) are never used. Each missing operation would be
 added as one more method on `Client`; see [adding an operation](docs/adding-an-operation.md).
 
 <br/>
@@ -966,7 +1008,8 @@ or in CI: it skips unless `NEVERBOUNCE_LIVE=1`, `CI` is unset and `NEVERBOUNCE_L
 NEVERBOUNCE_LIVE=1 NEVERBOUNCE_LIVE_KEY=secret_... go test -tags live -count=1 -p 1 -run 'TestLiveProbeTier0$' -v .
 ```
 
-The free tier (`TestLiveProbeTier0`) reads an `auth_failure` and a missing job, and bills nothing. The paid
+The free tier (`TestLiveProbeTier0`) reads an `auth_failure`, the shape of the account's info and a
+missing job, and bills nothing. The paid
 tier (`TestLiveProbeTier1`) also needs `NEVERBOUNCE_LIVE_ACK_BILLING=yes-i-accept-charges` and an address
 you own in `NEVERBOUNCE_LIVE_EMAIL`: it **spends one credit** and **creates a sample job that stays in your
 account**.

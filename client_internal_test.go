@@ -167,7 +167,7 @@ func TestClientDefaultTransport(t *testing.T) {
 }
 
 func TestClientResponseLimit(t *testing.T) {
-	ops := []Operation{OpCheckEmail, OpCreateJob, OpParseJob, OpStartJob, OpJobStatus, OpDownloadJob}
+	ops := []Operation{OpCheckEmail, OpCreateJob, OpParseJob, OpStartJob, OpJobStatus, OpDownloadJob, OpAccountInfo}
 	tests := []struct {
 		configured int64
 		small      int64

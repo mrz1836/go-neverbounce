@@ -281,6 +281,81 @@ func TestRoundTripJobStatus(t *testing.T) {
 	}
 }
 
+// exAccount is a call making one AccountInfo.
+func exAccount(ctx context.Context, c *neverbounce.Client) (*neverbounce.AccountInfoResult, error) {
+	return c.AccountInfo(ctx, neverbounce.AccountInfoRequest{})
+}
+
+func TestRoundTripAccountInfoResult(t *testing.T) {
+	tests := []struct {
+		name  string
+		body  string
+		want  string
+		check func(t *testing.T, info *neverbounce.AccountInfoResult)
+	}{
+		{
+			name: "nothing reported",
+			body: `{"status":"success"}`,
+			want: `{}`,
+			check: func(t *testing.T, info *neverbounce.AccountInfoResult) {
+				assert.Equal(t, neverbounce.CreditsInfo{}, info.CreditsInfo)
+				assert.Equal(t, neverbounce.JobCounts{}, info.JobCounts)
+				assert.Nil(t, info.ExecutionTime)
+			},
+		},
+		{
+			name: "empty objects",
+			body: `{"status":"success","credits_info":{},"job_counts":{},"execution_time":null}`,
+			want: `{}`,
+		},
+		{
+			name: "every field",
+			body: `{"status":"success","credits_info":{"paid_credits_used":1,"free_credits_used":2,` +
+				`"paid_credits_remaining":3,"free_credits_remaining":4},"job_counts":{"completed":5,` +
+				`"under_review":6,"queued":7,"processing":8},"execution_time":9}`,
+			want: `{"credits_info":{"paid_credits_used":1,"free_credits_used":2,"paid_credits_remaining":3,` +
+				`"free_credits_remaining":4},"job_counts":{"completed":5,"under_review":6,"queued":7,` +
+				`"processing":8},"execution_time":9}`,
+		},
+		{
+			name: "counts reported as zero",
+			body: `{"status":"success","credits_info":{"paid_credits_used":0,"free_credits_used":0,` +
+				`"paid_credits_remaining":0,"free_credits_remaining":0},"job_counts":{"completed":0,` +
+				`"under_review":0,"queued":0,"processing":0},"execution_time":0}`,
+			want: `{"credits_info":{"paid_credits_used":0,"free_credits_used":0,"paid_credits_remaining":0,` +
+				`"free_credits_remaining":0},"job_counts":{"completed":0,"under_review":0,"queued":0,` +
+				`"processing":0},"execution_time":0}`,
+			check: func(t *testing.T, info *neverbounce.AccountInfoResult) {
+				require.NotNil(t, info.CreditsInfo.PaidCreditsRemaining, "a reported zero is &0, never nil")
+				assert.Zero(t, *info.CreditsInfo.PaidCreditsRemaining)
+				require.NotNil(t, info.JobCounts.Processing)
+				assert.Zero(t, *info.JobCounts.Processing)
+			},
+		},
+		{
+			name: "some counts null",
+			body: `{"status":"success","credits_info":{"paid_credits_remaining":null,"free_credits_remaining":12},` +
+				`"job_counts":{"completed":null,"queued":1}}`,
+			want: `{"credits_info":{"free_credits_remaining":12},"job_counts":{"queued":1}}`,
+			check: func(t *testing.T, info *neverbounce.AccountInfoResult) {
+				assert.Nil(t, info.CreditsInfo.PaidCreditsRemaining)
+				assert.Nil(t, info.JobCounts.Completed)
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			info, err := callOnce(t, pathAccount, tt.body, exAccount)
+			require.NoError(t, err)
+			back := assertRoundTrip(t, info, tt.want)
+			if tt.check != nil {
+				tt.check(t, info)
+				tt.check(t, back)
+			}
+		})
+	}
+}
+
 func TestRoundTripJobResultsPage(t *testing.T) {
 	// The provider's answer: rows whose data hold characters encoding/json
 	// escapes, a lone surrogate escape, a valid surrogate pair, whitespace to
@@ -386,6 +461,15 @@ func TestRoundTripToleratesUnknownFields(t *testing.T) {
 			`"total":{"billable":3,"skipped":9},"type":"legacy"}`), &got))
 		assert.Equal(t, neverbounce.JobStatus{
 			ID: 42, State: neverbounce.JobStateRunning, Totals: neverbounce.JobTotals{Billable: new(int64(3))},
+		}, got)
+	})
+	t.Run("account info", func(t *testing.T) {
+		var got neverbounce.AccountInfoResult
+		require.NoError(t, json.Unmarshal([]byte(`{"status":"success","billing_type":"default",`+
+			`"credits_info":{"paid_credits_remaining":3,"monthly_api_usage":4},"job_counts":{"queued":1,"failed":2}}`), &got))
+		assert.Equal(t, neverbounce.AccountInfoResult{
+			CreditsInfo: neverbounce.CreditsInfo{PaidCreditsRemaining: new(int64(3))},
+			JobCounts:   neverbounce.JobCounts{Queued: new(int64(1))},
 		}, got)
 	})
 	t.Run("results page", func(t *testing.T) {

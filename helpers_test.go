@@ -39,6 +39,9 @@ const keyMember = `{"key":"` + testKey + `"`
 // checkOK is the smallest successful single/check answer.
 const checkOK = `{"status":"success","result":"valid"}`
 
+// accountOK is a small successful account/info answer.
+const accountOK = `{"status":"success","credits_info":{"paid_credits_remaining":0},"job_counts":{"completed":0}}`
+
 // csvFile is a small download: a header row and one address.
 const csvFile = "email\r\n" + testEmail + "\r\n"
 
@@ -58,6 +61,7 @@ const (
 	pathStatus   = "/v4.2/jobs/status"
 	pathResults  = "/v4.2/jobs/results"
 	pathDownload = "/v4.2/jobs/download"
+	pathAccount  = "/v4.2/account/info"
 )
 
 // Validation reasons, as ValidationError.Reason reports them.
@@ -92,7 +96,7 @@ type opCase struct {
 	name   string                // the method's name
 	op     neverbounce.Operation // the operation it calls
 	path   string                // that operation's path
-	jobID  neverbounce.JobID     // the JobID of its CallErrors: 0 for CheckEmail and CreateJob
+	jobID  neverbounce.JobID     // the JobID of its CallErrors: 0 for CheckEmail, CreateJob and AccountInfo
 	page   int                   // the Page of its CallErrors: the first page it reads, jobs/results only
 	helper bool                  // WaitForJob and JobResultPages, which loop over an operation
 	ok     testutil.Step         // an answer to its first call that ends it successfully
@@ -108,15 +112,15 @@ func (o opCase) want(w wantCall) wantCall {
 
 // takesJob reports whether o's request names a job.
 func (o opCase) takesJob() bool {
-	return o.op != neverbounce.OpCheckEmail && o.op != neverbounce.OpCreateJob
+	return o.op != neverbounce.OpCheckEmail && o.op != neverbounce.OpCreateJob && o.op != neverbounce.OpAccountInfo
 }
 
 // opCases returns the operation cases for opJobID; see opCasesFor.
 func opCases() []opCase { return opCasesFor(opJobID) }
 
-// opCasesFor returns the operation cases for job id: the seven operations in
-// the documentation's order, then WaitForJob and JobResultPages. A test of
-// JobID validation passes an id the SDK refuses.
+// opCasesFor returns the operation cases for job id: the seven verification
+// operations in the documentation's order, then account/info, then WaitForJob
+// and JobResultPages. A test of JobID validation passes an id the SDK refuses.
 func opCasesFor(id neverbounce.JobID) []opCase {
 	jsonStep := func(body string) testutil.Step {
 		return testutil.Step{Header: http.Header{"Content-Type": {mediaJSON}}, Body: body}
@@ -177,6 +181,12 @@ func opCasesFor(id neverbounce.JobID) []opCase {
 			},
 		},
 		{
+			name: "AccountInfo", op: neverbounce.OpAccountInfo, path: pathAccount, ok: jsonStep(accountOK),
+			call: func(ctx context.Context, c *neverbounce.Client) error {
+				return noValueWith(c.AccountInfo(ctx, neverbounce.AccountInfoRequest{}))
+			},
+		},
+		{
 			name: "WaitForJob", op: neverbounce.OpJobStatus, path: pathStatus, jobID: id, helper: true, ok: status,
 			call: func(ctx context.Context, c *neverbounce.Client) error {
 				// WaitForJob returns the last status it read alongside its error,
@@ -206,12 +216,12 @@ func opCaseNamed(name string) opCase {
 	return opCases()[i]
 }
 
-// operations returns the cases of the seven operations, without the helpers.
+// operations returns the cases of the eight operations, without the helpers.
 func operations() []opCase {
 	return slices.DeleteFunc(opCases(), func(o opCase) bool { return o.helper })
 }
 
-// jsonOperations returns the cases of the six JSON operations: every
+// jsonOperations returns the cases of the seven JSON operations: every
 // operation but DownloadJob.
 func jsonOperations() []opCase {
 	return slices.DeleteFunc(operations(), func(o opCase) bool { return o.op == neverbounce.OpDownloadJob })

@@ -196,16 +196,30 @@ func decodeAddressInfo(raw []byte, p path) (*AddressInfo, *decodeError) {
 	return a, nil
 }
 
-// decodeCreditsInfo decodes an optional credits_info object.
+// decodeCreditsInfo decodes an optional credits_info object: nil when it is
+// null or absent.
 func decodeCreditsInfo(raw []byte) (*CreditsInfo, *decodeError) {
+	if isNull(raw) {
+		return nil, nil
+	}
+	ci, derr := decodeCredits(raw)
+	if derr != nil {
+		return nil, derr
+	}
+	return &ci, nil
+}
+
+// decodeCredits decodes an optional credits_info object: the zero CreditsInfo
+// when it is null or absent.
+func decodeCredits(raw []byte) (CreditsInfo, *decodeError) {
 	const field = "credits_info"
+	var ci CreditsInfo
 	switch {
 	case isNull(raw):
-		return nil, nil
+		return ci, nil
 	case raw[0] != '{':
-		return nil, wrongType(field)
+		return ci, wrongType(field)
 	}
-	ci := &CreditsInfo{}
 	slots := [...]slot[*int64]{
 		{"paid_credits_used", &ci.PaidCreditsUsed},
 		{"free_credits_used", &ci.FreeCreditsUsed},
@@ -214,7 +228,7 @@ func decodeCreditsInfo(raw []byte) (*CreditsInfo, *decodeError) {
 	}
 	if i, derr := decodeSlots(raw, slots[:], decodeCount); derr != nil {
 		derr.field = field + "." + slots[i].name
-		return nil, derr
+		return CreditsInfo{}, derr
 	}
 	return ci, nil
 }

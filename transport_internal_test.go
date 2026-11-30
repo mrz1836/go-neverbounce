@@ -28,7 +28,9 @@ const (
 )
 
 func TestTransportRequestHeader(t *testing.T) {
-	for _, op := range []Operation{OpCheckEmail, OpCreateJob, OpParseJob, OpStartJob, OpJobStatus, OpJobResults, OpDownloadJob} {
+	for _, op := range []Operation{
+		OpCheckEmail, OpCreateJob, OpParseJob, OpStartJob, OpJobStatus, OpJobResults, OpDownloadJob, OpAccountInfo,
+	} {
 		t.Run(string(op), func(t *testing.T) {
 			accept := "application/json"
 			if op == OpDownloadJob {

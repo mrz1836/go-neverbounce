@@ -361,8 +361,9 @@ func TestErrorValuesAreSafeTokens(t *testing.T) {
 		neverbounce.OpJobStatus:   "jobs/status",
 		neverbounce.OpJobResults:  "jobs/results",
 		neverbounce.OpDownloadJob: "jobs/download",
+		neverbounce.OpAccountInfo: "account/info",
 	}
-	require.Len(t, ops, 7)
+	require.Len(t, ops, 8)
 	for op, want := range ops {
 		assert.Equal(t, want, string(op))
 		assert.Regexp(t, `^[a-z]+/[a-z]+$`, string(op))

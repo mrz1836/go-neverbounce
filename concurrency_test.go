@@ -28,7 +28,8 @@ import (
 // single/check echoes the email as address_info.original_email; jobs/create
 // answers job_id N for the filename "cc-N"; jobs/status echoes the job ID as
 // id and in the filename; jobs/results answers page P of 2 with one row whose
-// id is "N-P"; jobs/download answers a CSV that names the job.
+// id is "N-P"; jobs/download answers a CSV that names the job; account/info,
+// whose request carries only the key, answers the same counters to everyone.
 func exCCHandler(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Email    string `json:"email"`
@@ -65,6 +66,8 @@ func exCCHandler(w http.ResponseWriter, r *http.Request) {
 	case pathDownload:
 		w.Header().Set("Content-Type", mediaCSV)
 		_, _ = fmt.Fprintf(w, "id,email_status\r\n%d,valid\r\n", req.JobID)
+	case pathAccount:
+		_, _ = io.WriteString(w, `{"status":"success","credits_info":{"paid_credits_remaining":97},"job_counts":{"completed":2}}`)
 	default:
 		http.NotFound(w, r)
 	}
@@ -85,7 +88,7 @@ type exCCWorker struct {
 // workers interleave different operations.
 func (w *exCCWorker) run(ctx context.Context, t *testing.T, c *neverbounce.Client, first int) {
 	ops := []func(context.Context, *testing.T, *neverbounce.Client){
-		w.check, w.create, w.status, w.results, w.download, w.wait, w.walk,
+		w.check, w.create, w.status, w.results, w.download, w.wait, w.walk, w.account,
 	}
 	for i := range ops {
 		ops[(first+i)%len(ops)](ctx, t, c)
@@ -177,6 +180,15 @@ func (w *exCCWorker) walk(ctx context.Context, t *testing.T, c *neverbounce.Clie
 	assert.Equal(t, []string{w.id.String() + "-1", w.id.String() + "-2"}, ids)
 }
 
+func (w *exCCWorker) account(ctx context.Context, t *testing.T, c *neverbounce.Client) {
+	w.expect(neverbounce.OpAccountInfo, ``)
+	info, err := c.AccountInfo(ctx, neverbounce.AccountInfoRequest{})
+	if assert.NoError(t, err) {
+		assert.Equal(t, new(int64(97)), info.CreditsInfo.PaidCreditsRemaining)
+		assert.Equal(t, new(int64(2)), info.JobCounts.Completed)
+	}
+}
+
 // exTransportSettings is the configuration of an *http.Transport that a
 // client built on it must never change.
 type exTransportSettings struct {
@@ -264,7 +276,7 @@ func exAssertSent(tb testing.TB, srv *testutil.Server, proto testutil.Protocol, 
 	}
 	slices.Sort(want)
 	slices.Sort(got)
-	assert.Len(tb, got, len(workers)*8, "one request per call, two for the page walk")
+	assert.Len(tb, got, len(workers)*9, "one request per call, two for the page walk")
 	assert.Equal(tb, want, got, "each request carries exactly its caller's body, sent once")
 }
 

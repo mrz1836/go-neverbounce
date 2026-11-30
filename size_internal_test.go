@@ -13,9 +13,20 @@ import (
 // TestSmallRequestSizeBound proves that every fixed-shape request is still
 // held to maxSmallRequestBytes. No public input can reach the bound (the key
 // is at most 256 bytes), so the body's reserved key prefix is stubbed to
-// almost fill it.
+// almost fill it: 8 bytes short, or to the exact bound for AccountInfo, whose
+// body after the key is a single "}".
 func TestSmallRequestSizeBound(t *testing.T) {
-	calls := map[string]func(c *Client) error{
+	type sized struct {
+		fill int
+		call func(c *Client) error
+	}
+	calls := map[string]sized{
+		"AccountInfo": {fill: maxSmallRequestBytes, call: func(c *Client) error {
+			_, err := c.AccountInfo(t.Context(), AccountInfoRequest{})
+			return err
+		}},
+	}
+	for name, call := range map[string]func(c *Client) error{
 		"CheckEmail": func(c *Client) error {
 			_, err := c.CheckEmail(t.Context(), CheckEmailRequest{Email: "avery.example@example.com"})
 			return err
@@ -36,15 +47,17 @@ func TestSmallRequestSizeBound(t *testing.T) {
 			_, err := c.JobResults(t.Context(), JobResultsRequest{JobID: 1})
 			return err
 		},
+	} {
+		calls[name] = sized{fill: maxSmallRequestBytes - 8, call: call}
 	}
-	for name, call := range calls {
+	for name, tt := range calls {
 		t.Run(name, func(t *testing.T) {
 			ct := &testutil.CountingTransport{Next: testutil.StaticTransport(http.StatusOK, `{}`)}
 			c := newInternalClient(t, WithTestBaseURL("https://127.0.0.1"), WithHTTPClient(&http.Client{Transport: ct}))
 			c.newBody = func(capHint int) []byte {
-				return make([]byte, maxSmallRequestBytes-8, maxSmallRequestBytes-8+capHint)
+				return make([]byte, tt.fill, tt.fill+capHint)
 			}
-			err := call(c)
+			err := tt.call(c)
 			require.ErrorIs(t, err, ErrInvalidRequest)
 			ve, ok := err.(*ValidationError) //nolint:errorlint // the SDK returns the *ValidationError itself
 			require.True(t, ok)

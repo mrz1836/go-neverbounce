@@ -25,6 +25,9 @@ import (
 // Synthetic answers. They follow the documented v4.2 shapes, but every value
 // is made up.
 const (
+	accountAnswer = `{"status":"success","credits_info":{"paid_credits_used":1250,"free_credits_used":0,
+		"paid_credits_remaining":5000,"free_credits_remaining":0},
+		"job_counts":{"completed":12,"under_review":0,"queued":0,"processing":0},"execution_time":9}`
 	checkAnswer = `{"status":"success","result":"valid","flags":["has_dns","has_dns_mx","smtp_connectable"],
 		"suggested_correction":"","address_info":{"original_email":"avery.example@example.com",
 		"normalized_email":"avery.example@example.com","addr":"avery.example","alias":"","host":"example.com",
@@ -86,6 +89,9 @@ func run(ctx context.Context, w io.Writer, fake api) error {
 	if err != nil {
 		return describe(w, err)
 	}
+	if err = checkAccount(ctx, w, client); err != nil {
+		return describe(w, err)
+	}
 	if err = checkOne(ctx, w, client); err != nil {
 		return describe(w, err)
 	}
@@ -102,9 +108,25 @@ func run(ctx context.Context, w io.Writer, fake api) error {
 	return nil
 }
 
+// checkAccount reads the account's credits and job counts: a free check that
+// the key works, before anything paid is called.
+func checkAccount(ctx context.Context, w io.Writer, client *neverbounce.Client) error {
+	_, _ = fmt.Fprintln(w, "Account info (free): the key works, and what it has left")
+	info, err := client.AccountInfo(ctx, neverbounce.AccountInfoRequest{})
+	if err != nil {
+		return err // a refused key fails here, before anything is billed
+	}
+	ci, jc := info.CreditsInfo, info.JobCounts
+	_, _ = fmt.Fprintf(w, "  credits remaining: %s paid, %s free\n",
+		count(ci.PaidCreditsRemaining), count(ci.FreeCreditsRemaining))
+	_, _ = fmt.Fprintf(w, "  jobs: %s completed, %s under review, %s queued, %s processing\n",
+		count(jc.Completed), count(jc.UnderReview), count(jc.Queued), count(jc.Processing))
+	return nil
+}
+
 // checkOne verifies one address.
 func checkOne(ctx context.Context, w io.Writer, client *neverbounce.Client) error {
-	_, _ = fmt.Fprintln(w, "Single check (1 credit on the real API)")
+	_, _ = fmt.Fprintln(w, "\nSingle check (1 credit on the real API)")
 	res, err := client.CheckEmail(ctx, neverbounce.CheckEmailRequest{
 		Email: "avery.example@example.com", AddressInfo: true, CreditsInfo: true,
 	})
@@ -305,6 +327,8 @@ func (f *fakeNeverBounce) answer(op neverbounce.Operation, page int) string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	switch op {
+	case neverbounce.OpAccountInfo:
+		return accountAnswer
 	case neverbounce.OpCheckEmail:
 		return checkAnswer
 	case neverbounce.OpCreateJob:
